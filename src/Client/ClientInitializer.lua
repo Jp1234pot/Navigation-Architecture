@@ -855,8 +855,8 @@ function ClientInitializer:GetStatus()
     end
 
     return {
-        status = status,
-        core = coreStatus,
+        status = coreStatus,
+        overallStatus = status,
         capabilities = navigationCore:GetCapabilities(),
 
         errors = combinedErrors,
