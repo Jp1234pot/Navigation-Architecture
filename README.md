@@ -41,4 +41,4 @@ Source review and repository-level static inspection are not Roblox runtime veri
 
 ## Development conventions
 
-Luau source uses two-space indentation for new and substantially revised code, compact formatting, explicit ownership, bounded work, and small focused changes. Avoid unrelated reformatting.
+New standalone Luau code and tests use two-space indentation, compact formatting, explicit ownership and bounded work. Legacy files retain their local indentation until a substantive refactor; avoid cosmetic mass-reformatting.
