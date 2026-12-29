@@ -1,52 +1,44 @@
-Navigation Architecture is a modular client-side navigation and analysis architecture designed to bring multiple independent foundations into one coordinated structure.
+# Navigation Architecture
 
+A modular, client-side Roblox navigation and environmental-analysis system.
 
+The repository combines Foundations A-K, Arena Analysis L1-L5, a client composition root, behavior coordination, and a capability-reporting Navigation Core.
 
-Its intended capabilities include:
+## Current architecture
 
-- Player and NPC discovery and selection.
-- Physical observation and telemetry.
-- Spatial and environmental analysis.
-- Path computation and waypoint tracking.
-- Route evaluation and recovery analysis.
-- Multi-contact and uncertainty analysis.
-- Interactive navigation controls.
-- Controlled local movement.
-- Pursue and Escape behavior coordination.
+- **ClientInitializer** constructs modules, injects dependencies, records optional construction failures, and owns shutdown registration.
+- **NavigationCore** validates public interfaces, calculates capability availability, exposes modules, and reports initialization errors.
+- **Foundations A-K** provide configuration, discovery, observation, sampling, presentation, pathfinding, waypoint tracking, movement, recovery, threat analysis, and bounded evidence stores.
+- **BehaviorComposition** composes explicit Pursue/Escape decision and route workflows.
+- **ArenaAnalysisPipeline** coordinates bounded environmental observation and hypothetical route analysis through L1-L5.
 
+Construction does not start sampling, process behavior, request paths, or move a character. Those operations require explicit calls and their configured gates.
 
-The architecture is intended to operate through a shared Navigation Core while preserving the independence of its subsystems.
+## Safety boundaries
 
+- Navigation, pathfinding, and movement are separate capabilities.
+- Movement defaults to disabled and requires navigation, pathfinding, movement configuration, and an explicit start call.
+- Analysis is provisional. It does not prove physical reachability or safety.
+- Escape routing requires a fresh decision, destination evaluation, and explicit movement-envelope input. Provisional escape routing remains blocked unless separately approved.
+- Optional analysis and behavior composition failures are reported without automatically discarding unrelated foundations.
 
+## Repository map
 
-Architectural Direction
-This project follows three central principles:
+- [Architecture overview](docs/ARCHITECTURE_OVERVIEW.md)
+- [Dependency map](docs/DEPENDENCY_MAP.md)
+- [Project status](docs/PROJECT_STATUS.md)
+- [Foundation catalog](docs/FOUNDATION_CATALOG.md)
+- [Arena Analysis L1-L5](docs/ARENA_ANALYSIS_L1_L5.md)
+- [Interfaces and dependencies](docs/INTERFACES_AND_DEPENDENCIES.md)
+- [Controller integration contract](docs/CONTROLLER_INTEGRATION_CONTRACT.md)
+- [Testing and verification](docs/TESTING_AND_VERIFICATION.md)
+- [Roadmap](docs/ROADMAP.md)
+- [Decision log](docs/DECISION_LOG.md)
 
-1. Unified Coordination
-A shared Core will coordinate module registration, dependencies, lifecycle, communication, health, and error reporting.
+## Verification status
 
+Source review and repository-level static inspection are not Roblox runtime verification. Test specs are provided for a TestEZ host, but they have not been executed in this environment. See the verification document for exact limits.
 
-2. Independent Subsystems
-Each subsystem should retain a defined responsibility and communicate through documented interfaces.
+## Development conventions
 
-
-3. Isolated Failure
-An error in one subsystem should not automatically disable unrelated capabilities. Required dependencies, degraded states, and safe-stop behavior must be explicitly defined.
-
-
-
-Development Status
-
-
-The existing foundations and arena-analysis components have documentation describing their known contracts.
-
-The shared Core, complete integration, interactive control layer, and broader behavior coordination remain development objectives.
-
-Source review, static verification, runtime testing, and integration testing must be tracked separately.
-
-See "Project Status" (docs/PROJECT_STATUS.md) for the current verification record.
-
-
-
-Navigation Architecture v2.2
-A coordinated architecture built from independently responsible subsystems.
+New standalone Luau code and tests use two-space indentation, compact formatting, explicit ownership and bounded work. Legacy files retain their local indentation until a substantive refactor; avoid cosmetic mass-reformatting.

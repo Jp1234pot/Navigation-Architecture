@@ -228,23 +228,40 @@ function BehaviorComposition.new(
 		end
 
 		owned[#owned + 1] = instance
-
 		return instance
 	end
 
-	local arenaPipeline = construct(function()
+	local function constructOptional(factory)
+		local ok, instance = pcall(factory)
+
+		if not ok then
+			return nil, tostring(instance)
+		end
+
+		if type(instance) ~= "table" then
+			return nil, "InvalidConstructorResult"
+		end
+
+		owned[#owned + 1] = instance
+		return instance, "Ready"
+	end
+
+	local arenaPipeline, arenaReason = constructOptional(function()
 		return ArenaAnalysisPipeline.new(
 			worldRoot,
 			options.arenaOverrides
 		)
 	end)
 
-	local arenaAdapter = construct(function()
-		return ArenaEscapeCandidateAdapter.new({
-			arenaAnalysisPipeline = arenaPipeline,
-			characterManager = dependencies.characterManager,
-		}, options.adapterOptions)
-	end)
+	local arenaAdapter = nil
+	if arenaPipeline then
+		arenaAdapter, arenaReason = constructOptional(function()
+			return ArenaEscapeCandidateAdapter.new({
+				arenaAnalysisPipeline = arenaPipeline,
+				characterManager = dependencies.characterManager,
+			}, options.adapterOptions)
+		end)
+	end
 
 	local localRecordProvider = construct(function()
 		return LocalRecordProvider.new({
@@ -328,6 +345,7 @@ function BehaviorComposition.new(
 		_previousPathResultCallback = previousCallback,
 		_pathResultCallback = nil,
 
+		_arenaReason = arenaReason,
 		_destroyed = false,
 	}, BehaviorComposition)
 
@@ -433,6 +451,10 @@ function BehaviorComposition:ProcessOnce(
 
 	if mode == "Escape" then
 		escapeCandidateProvider = function()
+			if not self.ArenaEscapeCandidateAdapter then
+				return nil, self._arenaReason or "ArenaAnalysisUnavailable", nil
+			end
+
 			if type(movementEnvelope) ~= "table" then
 				return nil, "MovementEnvelopeRequired", nil
 			end
@@ -489,12 +511,27 @@ function BehaviorComposition:GetStatus()
 	local behaviorStatus =
 		self.BehaviorCoordinator:GetStatus()
 
-	local arenaCounts =
-		self.ArenaAnalysisPipeline:GetCounts()
+	local arenaCounts = nil
+	local arenaStatus = "Unavailable"
+
+	if self.ArenaAnalysisPipeline then
+		arenaCounts = self.ArenaAnalysisPipeline:GetCounts()
+	end
+
+	if self.ArenaAnalysisPipeline and self.ArenaEscapeCandidateAdapter then
+		arenaStatus = "Ready"
+	end
+
+	local arenaRequired = self.Config.enabled == true
+		and self.Config.multiThreatAnalysisEnabled == true
 
 	return {
-		status = "Ready",
+		status = arenaRequired and arenaStatus ~= "Ready" and "Degraded" or "Ready",
 		behavior = behaviorStatus,
+		arenaAnalysis = {
+			status = arenaStatus,
+			reason = arenaStatus == "Ready" and "OK" or self._arenaReason,
+		},
 		arenaAnalysisCounts = arenaCounts,
 		timestamp = os.clock(),
 	}
@@ -518,14 +555,18 @@ function BehaviorComposition:Reset()
 		return false, behaviorReason
 	end
 
-	local adapterOk, adapterReason = self.ArenaEscapeCandidateAdapter:Reset()
-	if not adapterOk then
-		return false, adapterReason
+	if self.ArenaEscapeCandidateAdapter then
+		local adapterOk, adapterReason = self.ArenaEscapeCandidateAdapter:Reset()
+		if not adapterOk then
+			return false, adapterReason
+		end
 	end
 
-	local pipelineOk, pipelineReason = self.ArenaAnalysisPipeline:ClearLatest()
-	if not pipelineOk then
-		return false, pipelineReason
+	if self.ArenaAnalysisPipeline then
+		local pipelineOk, pipelineReason = self.ArenaAnalysisPipeline:ClearLatest()
+		if not pipelineOk then
+			return false, pipelineReason
+		end
 	end
 
 	return true, "Reset"
@@ -573,6 +614,7 @@ function BehaviorComposition:Destroy()
 	self.BehaviorCoordinator = nil
 	self.PathfindingEngine = nil
 	self._stores = nil
+	self._arenaReason = nil
 end
 
 return BehaviorComposition

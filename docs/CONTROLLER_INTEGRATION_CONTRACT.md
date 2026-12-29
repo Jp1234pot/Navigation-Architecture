@@ -1,219 +1,68 @@
-Controller Integration Contract
+# Controller Integration Contract
 
-Project: Navigation Architecture v2.2
-Status: Proposed integration contract
-Purpose: Define how the future Navigation Controller composes existing foundations.
+Status: Source-aligned contract  
+Composition root: ClientInitializer
 
-1. Controller Responsibility
+## 1. Responsibility
 
-The Navigation Controller is the composition root of the architecture.
-
-It is responsible for:
+ClientInitializer is responsible for:
 
 - Creating validated configuration.
-- Constructing participating modules.
+- Constructing foundations.
 - Supplying declared dependencies.
-- Coordinating module lifecycle.
-- Connecting public callbacks.
-- Managing optional capabilities.
-- Handling initialization failures.
-- Destroying owned modules safely.
+- Recording optional construction failures.
+- Registering cleanup for successfully constructed modules.
+- Constructing optional BehaviorComposition.
+- Constructing NavigationCore from the resulting module set.
+- Exposing explicit operations and status.
+- Destroying owned modules in reverse registration order.
 
-The controller must not replace the internal responsibilities of individual foundations.
+It does not automatically start sampling, process behavior, request paths or move a character.
 
-2. Ownership
+## 2. Ownership
 
-The controller owns the module instances it constructs.
+ClientInitializer owns modules it constructs and registers for cleanup.
 
-Each foundation retains ownership of its:
+BehaviorComposition owns its internally constructed behavior modules and whichever Arena Analysis modules it successfully creates.
 
-- Private state.
-- Internal implementation.
-- Internal connections.
-- Public-method validation.
-- Local cleanup behavior.
+Injected foundation modules remain caller-owned by BehaviorComposition and its children.
 
-The controller must use public methods rather than accessing private fields.
+NavigationCore holds validated references only. Its Destroy method clears its references and does not destroy injected modules.
 
-Modules must not destroy other modules that they do not own.
+## 3. Construction boundaries
 
-3. Initialization Order
+Required foundations currently include the services needed to provide the base client architecture. Optional foundations are constructed independently where declared by ClientInitializer.
 
-The proposed initialization sequence is:
+BehaviorComposition is optional to the foundation set. If its construction fails, the remaining foundations and NavigationCore may still initialize. Behavior capabilities are then unavailable and the failure is exposed in initialization errors.
 
-1. Create validated configuration.
-2. Create shared lifecycle and state services.
-3. Create character and target-discovery services.
-4. Create observation and estimation services.
-5. Create pathfinding and waypoint services.
-6. Create analysis and recovery services.
-7. Create optional evidence and decision stores.
-8. Create movement services.
-9. Connect public callbacks.
-10. Mark the controller Ready.
+ArenaAnalysisPipeline and ArenaEscapeCandidateAdapter are optional inside BehaviorComposition. If either fails, Pursue behavior remains independent of that analysis path. Escape candidate generation reports the failure.
 
-A module must not begin active work merely because it has been constructed.
+## 4. Activation boundaries
 
-4. Foundation K Integration
+Construction does not mean activation.
 
-Foundation K consists of:
+- Sampling requires explicit StartSampling().
+- Behavior processing requires explicit ProcessOnce().
+- Path computation requires explicit route processing and its configuration gates.
+- Movement requires enabled, pathfindingEnabled and movementEnabled, plus a validated explicit MovementController:Start() call.
+- Evidence stores are optional and session-bounded.
 
-- ConfidenceLedger
-- UncertaintyMap
-- DecisionLedger
+## 5. Capability reporting
 
-All three receive the validated configuration.
+NavigationCore validates module interfaces and calculates a construction-time capability snapshot. It does not monitor live health or automatically refresh capability state after arbitrary runtime mutation.
 
-Their activation is controlled by:
+ClientInitializer:GetStatus preserves the existing status field as the NavigationCore status record. The overallStatus field is the aggregate string derived from Core status, initialization errors and behavior status. The response also includes capabilities, error records, behavior status and sampling status. A degraded result should identify the affected capability rather than imply that every module has failed.
 
-"evidenceLedgerEnabled"
+## 6. Callback ownership
 
-The default value is "false".
+BehaviorComposition reads the existing PathfindingEngine result callback before taking the slot. It forwards results to its BehaviorCoordinator and independently attempts to invoke the previous callback.
 
-When disabled:
+On destruction it restores the previous callback only if the current callback is still the one installed by this composition. This avoids overwriting a newer callback owner.
 
-- ConfidenceLedger rejects recording and assessment.
-- UncertaintyMap rejects observations and data retrieval.
-- DecisionLedger rejects recording.
+## 7. Shutdown
 
-The controller may construct these modules while disabled, but must not interpret construction as activation.
+ClientInitializer delegates shutdown to LifecycleManager. Cleanup is performed in reverse registration order and each cleanup callback is protected. A cleanup failure is reported but does not stop later cleanup callbacks.
 
-The controller must not automatically:
+## 8. Verification boundary
 
-- Record evidence.
-- Observe uncertainty.
-- Create decision records.
-- Start sampling for Foundation K.
-- Infer that stored observations represent complete world knowledge.
-
-Calls to these methods must be explicit and supplied with valid caller-owned data.
-
-5. Dependency Classification
-
-Module| Dependency classification
-Config| Required
-StateManager| Required
-LifecycleManager| Required
-CharacterManager| Required for character-dependent capabilities
-TargetDiscovery| Required for target discovery
-PhysicsObserver| Required for observation-dependent analysis
-VelocityEstimator| Required for velocity-dependent analysis
-SamplingCoordinator| Optional until sampling is requested
-PathfindingEngine| Optional until pathfinding is requested
-WaypointTracker| Required for waypoint-progress tracking
-MovementController| Optional and explicitly gated
-AdaptiveRepath| Optional
-RecoveryAnalysis| Optional
-MultiThreatAnalysis| Optional
-ConfidenceLedger| Optional
-UncertaintyMap| Optional
-DecisionLedger| Optional
-TelemetryPanel| Optional
-
-A missing optional module must not automatically stop unrelated capabilities.
-
-6. Lifecycle States
-
-The controller should expose these states:
-
-- Uninitialized
-- Initializing
-- Ready
-- Running
-- Degraded
-- Stopping
-- Stopped
-- Failed
-
-"Ready" means initialization completed. It does not mean sampling, pathfinding, or movement has started.
-
-"Running" means at least one explicitly requested operational capability is active.
-
-"Degraded" means one or more capabilities are unavailable while other valid capabilities may continue.
-
-7. Activation Boundaries
-
-Construction and activation are separate operations.
-
-The controller must distinguish:
-
-- Module constructed.
-- Module configured.
-- Module ready.
-- Capability activated.
-- Capability stopped.
-
-Movement must remain explicitly gated by configuration and a deliberate start request.
-
-Evidence collection must remain explicitly gated by "evidenceLedgerEnabled" and explicit method calls.
-
-No subsystem may infer permission to move from an analysis result alone.
-
-8. Failure Isolation
-
-Initialization should handle failures at the individual module boundary.
-
-For each module:
-
-1. Attempt construction.
-2. Validate the returned instance.
-3. Register cleanup ownership.
-4. Record initialization status.
-5. Continue only when the remaining dependency graph permits it.
-
-A failed optional module should disable its dependent optional capability.
-
-A failed required module should block only the capabilities that require it.
-
-Failure reporting must not create an endless retry or reporting loop.
-
-9. Shutdown Order
-
-Shutdown should follow reverse dependency order.
-
-The proposed sequence is:
-
-1. Stop movement.
-2. Stop sampling.
-3. Cancel active path requests.
-4. Disconnect controller callbacks.
-5. Destroy analysis modules.
-6. Destroy evidence and decision stores.
-7. Destroy pathfinding and waypoint modules.
-8. Destroy observation and estimation modules.
-9. Destroy target and character services.
-10. Destroy state and lifecycle services.
-
-Each cleanup operation should be protected so one cleanup failure does not prevent unrelated cleanup operations.
-
-10. Public Interface Rule
-
-The controller must integrate against the actual committed public interfaces.
-
-Documentation is not permission to invent methods or change existing signatures.
-
-Before implementation, each constructor and method call must be checked against its source file.
-
-Any intentional API change must be documented separately.
-
-11. Verification Boundary
-
-Static verification can establish:
-
-- Module paths and imports.
-- Constructor compatibility.
-- Dependency wiring.
-- Public method compatibility.
-- Cleanup ownership.
-- Configuration compatibility.
-- Activation gates.
-
-Runtime behavior still requires Roblox Studio testing.
-
-The controller must not be described as runtime-verified until those tests have been performed.
-
-12. Implementation Status
-
-This contract is a proposed integration specification.
-
-It does not claim that the Navigation Controller, shared registry, dependency manager, or full lifecycle orchestration already exists.
+This contract describes source-reviewed behavior. Roblox runtime behavior, callback scheduling and resource-leak properties still require execution in a Roblox test environment.

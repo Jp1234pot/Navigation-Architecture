@@ -522,7 +522,8 @@ function Config.Create(overrides)
         "config.maxRecoveryRecords must be an integer from 1 to 1000"
     )
 
-    return result
+    table.freeze(result.pathCosts)
+    return table.freeze(result)
 end
 
 function Config.GetDefaults()

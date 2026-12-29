@@ -90,6 +90,12 @@ local MODULE_INTERFACES = {
 	BehaviorCoordinator = {
 		"Process", "SetMode", "GetLatest", "GetStatus", "AcceptPathResult", "UpdateProgress", "Cancel", "Reset", "Destroy",
 	},
+	ArenaAnalysisPipeline = {
+		"Observe", "Compare", "GetLatest", "ClearLatest", "GetCounts", "Destroy",
+	},
+	ArenaEscapeCandidateAdapter = {
+		"BuildCandidates", "GetLatest", "Reset", "Destroy",
+	},
 	BehaviorComposition = {
 		"SetMode",
 		"GetMode",
@@ -172,9 +178,11 @@ local CAPABILITY_DEFINITIONS = {
 	},
 
 	LocalMovement = {
-		modules = {"CharacterManager", "MovementController"},
+		modules = {"CharacterManager", "PathfindingEngine", "MovementController"},
 		enabled = function(config)
-			return config.movementEnabled
+			return config.enabled
+				and config.pathfindingEnabled
+				and config.movementEnabled
 		end,
 	},
 
@@ -210,7 +218,7 @@ local CAPABILITY_DEFINITIONS = {
 			"BehaviorDecision",
 		},
 		enabled = function(config)
-			return config.multiThreatAnalysisEnabled
+			return config.enabled and config.multiThreatAnalysisEnabled
 		end,
 	},
 
@@ -221,7 +229,7 @@ local CAPABILITY_DEFINITIONS = {
 			"EscapeDestinationEvaluator",
 		},
 		enabled = function(config)
-			return config.multiThreatAnalysisEnabled
+			return config.enabled and config.multiThreatAnalysisEnabled
 		end,
 	},
 
@@ -233,7 +241,14 @@ local CAPABILITY_DEFINITIONS = {
 			"BehaviorRouteCoordinator",
 		},
 		enabled = function(config)
-			return config.pathfindingEnabled
+			return config.enabled and config.pathfindingEnabled
+		end,
+	},
+
+	ArenaAnalysis = {
+		modules = {"ArenaAnalysisPipeline", "ArenaEscapeCandidateAdapter"},
+		enabled = function(config)
+			return config.enabled and config.multiThreatAnalysisEnabled
 		end,
 	},
 

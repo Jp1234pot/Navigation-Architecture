@@ -1,104 +1,57 @@
-Project Status
+# Project Status
 
-Project: Navigation Architecture
-Version: 2.2
-Snapshot: 2026-11-16
+Project: Navigation Architecture  
+Baseline: main at 2822120ab1c6e08bd924d57431a0f4a2c4881579  
+Status: Source-reviewed architecture; runtime verification incomplete
 
-1. Existing Components
+## Implemented components
 
-The following components have documented source packages.
+| Area | Source state | Notes |
+|---|---|---|
+| Foundations A-K | Implemented | Includes configuration, lifecycle, discovery, observation, sampling, pathfinding, movement, recovery, threat analysis and evidence stores |
+| Arena Analysis L1-L5 | Implemented | Composed by ArenaAnalysisPipeline |
+| ClientInitializer | Implemented | Constructs modules, handles optional failures and owns cleanup registration |
+| NavigationCore | Implemented | Validates injected interfaces and calculates capabilities |
+| BehaviorComposition | Implemented | Owns behavior modules and path-result callback integration |
+| BehaviorCoordinator | Implemented | Explicit analysis, decision and route orchestration |
+| BehaviorRouteCoordinator | Implemented | Explicit path request, result, progress and cancellation handling |
+| Test specs | Added in this branch | TestEZ-style; not executed here |
 
-Component| Responsibility| Status
-A| Base client architecture| Source documented
-B| Faction validation and target discovery| Source documented
-C| Physics observation and velocity estimation| Source documented
-D| Bounded telemetry sampling| Source documented
-E| Telemetry presentation| Source documented
-F| Path computation| Source documented
-G| Waypoint progress tracking| Source documented
-H| Explicit local movement| Source documented
-I| Recovery diagnostics and adaptive repath eligibility| Source documented
-J| Multi-contact/threat analysis| Source documented
-K| Confidence, uncertainty, and decision records| Source documented
-L1-L5| Arena Analysis pipeline| Source documented
+## Architecture boundaries
 
-Important: Source documented does not mean runtime-tested.
+NavigationCore is an implemented validation and capability layer. It is not a dynamic service container, event bus, runtime supervisor, or general-purpose plugin registry.
 
-2. Current Architecture
+ClientInitializer is the construction and lifecycle composition root. It does not make NavigationCore the owner of injected modules.
 
-NavigationController
+BehaviorComposition owns the behavior and arena components it constructs. Foundations supplied to it remain caller-owned.
 
-The current NavigationController constructs and coordinates the documented navigation modules.
+Arena Analysis is an optional capability. Its construction failure must not prevent the independent foundation set or Pursue behavior from initializing. Escape requests report the missing analysis boundary instead of silently bypassing it.
 
-It includes configuration, state, character, lifecycle, target discovery, observation, sampling, presentation, path computation, waypoint tracking, and movement components.
+## Known incomplete work
 
-ArenaAnalysisPipeline
+- Runtime health transitions are not automatically monitored for every module.
+- There is no general event bus or dynamic module registration/version negotiation.
+- Optional behavior internals are still composed as one behavior bundle. A failure inside that bundle disables behavior coordination, not unrelated foundations.
+- The telemetry panel is a presentation component, not a complete interactive control layer.
+- Automated TestEZ execution is not configured in this repository.
+- Luau parser, type checker and Roblox Studio integration runs remain outstanding.
+- Source-wide formatting is mixed. Existing files should be migrated deliberately, not mass-reformatted.
 
-The Arena Analysis pipeline consolidates L1-L5 into a separate analysis subsystem.
+## Verification ledger
 
-It performs bounded environmental observation, candidate connection analysis, uncertainty evaluation, hypothetical route comparison, and movement-envelope evaluation.
+| Verification level | State |
+|---|---|
+| Repository tree and source inventory | Reviewed |
+| Constructor and dependency wiring | Reviewed |
+| Public method contracts | Reviewed for integration boundaries |
+| Ownership and cleanup paths | Reviewed |
+| Capability gate consistency | Corrected in this branch; tests authored |
+| Luau parse | Not run |
+| Luau type analysis | Not run |
+| TestEZ specs | Authored, not run |
+| Roblox Studio runtime | Not run |
+| Full integration/regression | Not run |
 
-It is not the same thing as the NavigationController.
+## Change policy
 
-3. Existing Capabilities
-
-- Bounded target discovery.
-- Read-only physical observation.
-- Position-derived velocity estimation.
-- Controlled telemetry sampling.
-- Read-only telemetry presentation.
-- Explicit path computation.
-- Waypoint progress tracking.
-- Explicit, gated local movement.
-- Recovery and repath eligibility analysis.
-- Multi-contact proximity analysis.
-- Session-only confidence and decision records.
-- Bounded arena geometry and route analysis.
-
-4. Incomplete or Planned Work
-
-- Shared Navigation Core.
-- Formal module registry.
-- Standardized dependency contracts.
-- Shared health monitoring.
-- Structured error reporting.
-- Cross-subsystem communication contracts.
-- Interactive target selection.
-- PLAYER/NPC mode controls.
-- ON/OFF controls.
-- ESCAPE/PURSUE behavior.
-- Automatic target-to-route decision process.
-- Manual-input cooperation.
-- Coordinated route-to-movement handoff.
-- Full integration and regression testing.
-
-5. Verification Status
-
-Verification| Status
-Source documentation| Completed for documented packages
-Source review| Performed
-Luau parser verification| Not confirmed
-Luau type checking| Not confirmed
-Roblox Studio runtime testing| Not completed
-Full integration testing| Not completed
-Regression testing| Not completed
-
-6. Important Architectural Distinctions
-
-- Read-only observation does not prohibit internal state changes or GUI interaction.
-- Local movement is a deliberate, separately gated capability.
-- A candidate connection is not proof of physical reachability.
-- Proximity does not establish intent.
-- Confidence values are not objective probabilities unless formally defined and calibrated.
-- A route comparison is not a guarantee of successful execution.
-
-7. Status Update Policy
-
-Whenever a component changes, update:
-
-1. Its implementation status.
-2. Its public API.
-3. Its dependencies.
-4. Its ownership boundaries.
-5. Its verification evidence.
-6. Any affected architectural decisions.
+A component is not runtime-verified because it exists or because its source has been inspected. Upgrade verification status only when reproducible test evidence exists.
