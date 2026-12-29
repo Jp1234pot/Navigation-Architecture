@@ -1,217 +1,98 @@
-Architecture Overview
+# Architecture Overview
 
-Project: Navigation Architecture
-Version: 2.2
-Document status: Architecture documentation
+## 1. System shape
 
-1. Architectural Objective
+Navigation Architecture is a client-side composition of independent foundations and higher-level coordinators. It separates observation, analysis, path computation, behavior policy, and movement execution.
 
-Navigation Architecture is intended to operate as one integrated architecture composed of independently owned subsystems.
+The current construction root is ClientInitializer. NavigationCore validates the assembled public interfaces and reports capability availability. Neither component replaces the internal ownership of the modules it receives.
 
-The central design objective is:
+## 2. Runtime composition
 
-Unified Architecture. Independent Operation. Isolated Failure.
+```text
+ClientInitializer
+├── Config
+├── LifecycleManager
+├── Foundations A-K
+├── BehaviorComposition (optional bundle)
+│   ├── BehaviorDecision
+│   ├── MultiThreatAnalysis
+│   ├── LocalRecordProvider
+│   ├── EscapeDestinationEvaluator
+│   ├── BehaviorRouteCoordinator
+│   ├── BehaviorCoordinator
+│   └── Arena Analysis (optional capability)
+│       ├── ArenaAnalysisPipeline
+│       └── ArenaEscapeCandidateAdapter
+└── NavigationCore
+    ├── Validated module references
+    ├── Capability snapshot
+    └── Initialization and validation errors
+```
 
-The architecture should support shared coordination without forcing every subsystem to depend on every other subsystem.
+The composition root registers cleanup as modules are successfully constructed. Cleanup runs in reverse registration order. Injected dependencies remain caller-owned.
 
-The Navigation Core is intended to provide common contracts and coordination services. Subsystems retain responsibility for their own internal operations.
+## 3. Responsibility boundaries
 
-2. Current Architectural Structure
+| Layer | Owns | Does not own |
+|---|---|---|
+| Foundations | Their state, validation, engine-facing operations and cleanup | Other modules' private state |
+| ArenaAnalysisPipeline | L1-L5 instances and analysis snapshots | Movement execution or caller-owned stores |
+| BehaviorComposition | Behavior modules, optional arena modules and its callback slot | Injected foundations |
+| ClientInitializer | Construction order, dependency injection and cleanup registrations | Internal module behavior |
+| NavigationCore | Interface validation, capability snapshots and module lookup | Construction, activation or destruction of injected modules |
 
-There are two documented composition structures.
+## 4. Execution flow
 
-2.1 NavigationController
+### Pursue
 
-The current NavigationController composes the navigation-related Foundations A-K.
+1. Caller explicitly invokes ClientInitializer:ProcessOnce().
+2. BehaviorCoordinator asks LocalRecordProvider for a fresh local record.
+3. MultiThreatAnalysis evaluates the record.
+4. BehaviorDecision validates the analysis and produces a proposal.
+5. BehaviorRouteCoordinator requests a path when the proposal is route-ready.
+6. PathfindingEngine returns a result through the callback slot.
+7. BehaviorComposition forwards the result to BehaviorCoordinator and preserves the previous callback.
+8. Caller explicitly invokes UpdateProgress() to advance route tracking.
 
-Its responsibilities include constructing modules, supplying shared dependencies, and coordinating the current navigation components.
+### Escape
 
-It is the existing navigation bootstrap, not yet the finalized shared Navigation Core.
+Escape follows the same initial observation and decision sequence. Only after an Escape proposal exists does the arena candidate provider run.
 
-2.2 ArenaAnalysisPipeline
+The provider requires a movement envelope and an available ArenaEscapeCandidateAdapter. The adapter performs a bounded observation, compares candidate surfaces, and returns provisional candidates. EscapeDestinationEvaluator evaluates them. Provisional destinations remain blocked unless explicit approval is configured.
 
-ArenaAnalysisPipeline composes the separate Arena Analysis foundations L1-L5.
+### Movement
 
-It provides a bounded analysis workflow for environmental geometry, candidate connections, uncertainty, route comparison, and movement feasibility.
+Path computation does not itself authorize movement. MovementController requires navigation, pathfinding and movement gates plus a valid explicit Start(character, pathPacket) call. Movement remains disabled by default.
 
-It remains independently owned rather than being treated as an internal part of NavigationController.
+## 5. Capability model
 
-3. Subsystem Classification
+NavigationCore calculates each capability from two inputs:
 
-Group| Components| Responsibility
-Core Infrastructure| A| Base architecture and shared infrastructure
-Target Discovery| B| Faction validation and candidate discovery
-Physical Observation| C| Physics snapshots and velocity estimation
-Sampling| D| Controlled telemetry sampling
-Presentation| E| Telemetry display
-Navigation| F, G| Path computation and waypoint tracking
-Movement| H| Explicit local movement
-Recovery| I| Recovery diagnostics and repath eligibility
-Threat Analysis| J| Multi-contact analysis
-Evidence and Confidence| K| Confidence, uncertainty, and decision records
-Arena Analysis| L1-L5| Environmental and hypothetical route analysis
+- Configuration gates.
+- Presence of modules that satisfy their declared public interface.
 
-This classification is organizational. It does not automatically establish new runtime dependencies or merge existing implementations.
+A capability is usable only when it is enabled and all required modules are valid. Missing dependencies are reported by capability. Optional module absence must not be interpreted as a global failure unless a required capability depends on it.
 
-4. Intended Navigation Core
+Capability results are a construction-time snapshot. They do not automatically track later module health or mutable configuration changes.
 
-The future Navigation Core should provide a stable shared foundation.
+## 6. Failure boundaries
 
-Proposed responsibilities:
+- Optional foundation construction failures are recorded and omitted from the module registry.
+- BehaviorComposition construction is optional to the foundation set.
+- Arena Analysis construction is optional within BehaviorComposition.
+- Required behavior components remain one composition bundle. If that bundle fails, behavior capabilities are unavailable while independent foundations remain available.
+- Cleanup callbacks are protected so one cleanup error does not prevent later cleanup.
+- Path-result callback failures are isolated from the previous callback.
 
-- Module registration.
-- Dependency validation.
-- Lifecycle coordination.
-- Health monitoring.
-- Structured error reporting.
-- Shared configuration contracts.
-- Controlled subsystem communication.
-- Version and compatibility checks.
+## 7. Explicit non-goals
 
-The Core should coordinate public interfaces rather than accessing private subsystem internals.
+The current architecture does not provide a general event bus, dynamic module registration, API-version negotiation, automatic health supervision, persistent learning, server-side authority, guaranteed route reachability, or an always-running autonomous controller.
 
-4.1 Core Independence
+## 8. Design invariants
 
-Subsystems should not require every optional Core service to function.
-
-For example:
-
-- A subsystem may operate without the GUI.
-- A presentation failure should not stop observation.
-- A diagnostic failure should not stop unrelated navigation calculations.
-- A required dependency failure should disable or degrade only the features that require it.
-
-Some minimal contracts may be mandatory for registration or lifecycle management. The exact boundary remains to be specified.
-
-5. Subsystem Independence
-
-Each subsystem should:
-
-1. Own its internal state.
-2. Expose a documented public interface.
-3. Declare its dependencies.
-4. Validate incoming data.
-5. Report operational failures.
-6. Support controlled initialization and shutdown.
-7. Avoid modifying another subsystem's private state.
-
-Independent operation does not mean ignoring dependencies. It means dependency failures should have limited and predictable effects.
-
-6. Failure Isolation Model
-
-The intended failure model distinguishes three dependency conditions.
-
-Required Dependency
-
-A feature cannot safely operate without this dependency.
-
-If unavailable, only the dependent feature should enter a blocked or degraded state.
-
-Optional Dependency
-
-The feature can operate without this dependency.
-
-Its absence should disable only the optional enhancement.
-
-Enhancement Dependency
-
-The dependency improves capability but is not necessary for the basic operation.
-
-The subsystem should retain its basic functionality when possible.
-
-Failure Flow
-
-A subsystem detects an error and reports it through its available reporting interface.
-
-The Core records the error, updates health information, and determines whether dependent capabilities need to degrade.
-
-Error reporting itself must not create an endless recursive failure loop.
-
-7. Current A-K Relationship
-
-The current navigation modules form a broad sequence:
-
-- A provides the base architecture.
-- B discovers and validates candidates.
-- C observes physical state.
-- D samples observations.
-- E presents telemetry.
-- F computes paths.
-- G tracks waypoint progress.
-- H performs explicitly requested local movement.
-- I evaluates recovery and repath eligibility.
-- J analyzes multiple nearby contacts.
-- K stores bounded confidence, uncertainty, and decision information.
-
-This is a conceptual relationship map. Actual dependencies must follow the source package contracts.
-
-8. Arena Analysis Relationship
-
-L1-L5 form a separate analysis pipeline:
-
-1. L1 observes environmental geometry.
-2. L2 evaluates candidate surface connections.
-3. L3 evaluates confidence and uncertainty.
-4. L4 compares hypothetical routes.
-5. L5 evaluates routes against a supplied movement envelope.
-
-The pipeline can provide analysis results to other components through an agreed public interface.
-
-Its outputs should not automatically authorize movement.
-
-9. Future Interface and Behavior Layer
-
-The broader intended architecture includes an interactive layer.
-
-Its planned responsibilities include:
-
-- PLAYER/NPC selection.
-- ON/OFF controls.
-- ESCAPE/PURSUE selection.
-- Target and destination selection.
-- Route request and comparison.
-- Movement authorization.
-- Manual-input cooperation.
-- Status and error presentation.
-
-The interface should issue commands through public contracts rather than directly modifying private subsystem state.
-
-Behavior decisions, route analysis, and movement execution should remain distinguishable responsibilities.
-
-10. Dependency Direction
-
-The intended dependency direction is:
-
-Interface → Public Core Contracts → Subsystem Interfaces → Owned Implementations
-
-Subsystems may communicate through documented interfaces or Core-mediated messages.
-
-Circular dependencies should be avoided.
-
-The Core should not need to understand the private implementation of every subsystem.
-
-11. Architectural Constraints
-
-- Preserve existing public APIs during consolidation unless a change is deliberately approved.
-- Do not confuse observation with the entire architecture's operating scope.
-- Do not treat hypothetical analysis as guaranteed physical behavior.
-- Do not silently turn explicit operations into automatic behavior.
-- Keep movement authorization separate from route computation.
-- Keep subsystem failures isolated wherever dependency requirements allow.
-- Record significant interface and dependency changes.
-
-12. Open Design Questions
-
-The following require formal decisions before implementation:
-
-1. What is the minimum mandatory Navigation Core contract?
-2. Which services should remain optional?
-3. What module registration metadata is required?
-4. How should health states be represented?
-5. What structured error format should be standardized?
-6. How should subsystems operate when Core reporting is unavailable?
-7. How should manual input cooperate with local movement?
-8. How should PLAYER/NPC selection interact with Pursue/Escape behavior?
-9. Should Arena Analysis register directly with Core or through an adapter?
-
-These questions should be resolved before the Core implementation is considered finalized.
+- No implicit activation from construction.
+- No direct mutation of another module's private state.
+- No movement authorization from analysis alone.
+- Bounded input and output collections.
+- Explicit ownership of callbacks and cleanup.
+- Uncertainty and heuristic estimates remain distinguishable from observed execution.

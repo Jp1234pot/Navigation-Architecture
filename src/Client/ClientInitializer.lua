@@ -77,6 +77,13 @@ local OPTIONAL_CAPABILITIES = {
     UncertaintyMap = {
         "UncertaintyTracking",
     },
+    BehaviorComposition = {
+        "BehaviorCoordination",
+        "BehaviorDecision",
+        "EscapeDestinationEvaluation",
+        "BehaviorRouteCoordination",
+        "ArenaAnalysis",
+    },
 }
 
 local function safeDestroy(instance)
@@ -489,10 +496,8 @@ function ClientInitializer.new(options)
             uncertaintyMap = uncertaintyMap,
         }
 
-        -- BEHAVIOR + ARENA ANALYSIS
-        -- This is a required behavior bundle.
-        -- Its internal dependencies are not independently isolated here.
-        local behaviorComposition = constructRequired(
+        -- Behavior coordination is isolated from the foundations.
+        local behaviorComposition = constructOptional(
             "BehaviorComposition",
             function()
                 return BehaviorComposition.new(
@@ -546,27 +551,29 @@ function ClientInitializer.new(options)
             AdaptiveRepath = adaptiveRepath,
 
             MultiThreatAnalysis =
-                behaviorComposition.MultiThreatAnalysis,
+                behaviorComposition and behaviorComposition.MultiThreatAnalysis,
 
             LocalRecordProvider =
-                behaviorComposition.LocalRecordProvider,
+                behaviorComposition and behaviorComposition.LocalRecordProvider,
 
             ConfidenceLedger = confidenceLedger,
             DecisionLedger = decisionLedger,
             UncertaintyMap = uncertaintyMap,
 
             BehaviorDecision =
-                behaviorComposition.BehaviorDecision,
+                behaviorComposition and behaviorComposition.BehaviorDecision,
 
             EscapeDestinationEvaluator =
-                behaviorComposition.EscapeDestinationEvaluator,
+                behaviorComposition and behaviorComposition.EscapeDestinationEvaluator,
 
             BehaviorRouteCoordinator =
-                behaviorComposition.BehaviorRouteCoordinator,
+                behaviorComposition and behaviorComposition.BehaviorRouteCoordinator,
 
             BehaviorCoordinator =
-                behaviorComposition.BehaviorCoordinator,
+                behaviorComposition and behaviorComposition.BehaviorCoordinator,
 
+            ArenaAnalysisPipeline = behaviorComposition and behaviorComposition.ArenaAnalysisPipeline,
+            ArenaEscapeCandidateAdapter = behaviorComposition and behaviorComposition.ArenaEscapeCandidateAdapter,
             BehaviorComposition = behaviorComposition,
         }
 
@@ -842,8 +849,14 @@ function ClientInitializer:GetStatus()
         end
     end
 
+    local status = coreStatus.status
+    if #initializationErrors > 0 or behaviorStatus.status == "Degraded" then
+        status = "Degraded"
+    end
+
     return {
-        status = coreStatus,
+        status = status,
+        core = coreStatus,
         capabilities = navigationCore:GetCapabilities(),
 
         errors = combinedErrors,
