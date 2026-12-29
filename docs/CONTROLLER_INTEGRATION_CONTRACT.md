@@ -51,7 +51,7 @@ Construction does not mean activation.
 
 NavigationCore validates module interfaces and calculates a construction-time capability snapshot. It does not monitor live health or automatically refresh capability state after arbitrary runtime mutation.
 
-ClientInitializer:GetStatus combines Core status, initialization errors, behavior status and sampling status. A degraded result should identify the affected capability rather than imply that every module has failed.
+ClientInitializer:GetStatus preserves the existing status field as the NavigationCore status record. The overallStatus field is the aggregate string derived from Core status, initialization errors and behavior status. The response also includes capabilities, error records, behavior status and sampling status. A degraded result should identify the affected capability rather than imply that every module has failed.
 
 ## 6. Callback ownership
 
