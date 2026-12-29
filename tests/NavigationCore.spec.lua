@@ -1,15 +1,11 @@
 return function()
   local NavigationCore = require(script.Parent.Parent.src.Core.NavigationCore)
 
-  local function stub(methods, onDestroy)
+  local function stub(methods)
     local result = {}
     for _, name in ipairs(methods) do
       local methodName = name
-      result[methodName] = function()
-        if methodName == "Destroy" and onDestroy then
-          onDestroy()
-        end
-      end
+      result[methodName] = function() end
     end
     return result
   end
@@ -88,6 +84,19 @@ return function()
       expect(capabilities.LocalMovement.available).to.equal(true)
       expect(capabilities.LocalMovement.enabled).to.equal(true)
       expect(capabilities.LocalMovement.usable).to.equal(true)
+
+      core:Destroy()
+    end)
+
+    it("returns defensive capability snapshots", function()
+      local core = createCore(baseConfig({
+        pathfindingEnabled = true,
+      }))
+      local capabilities = core:GetCapabilities()
+      capabilities.LocalMovement.usable = false
+
+      local latest = core:GetCapabilities()
+      expect(latest.LocalMovement.usable).to.equal(true)
 
       core:Destroy()
     end)
